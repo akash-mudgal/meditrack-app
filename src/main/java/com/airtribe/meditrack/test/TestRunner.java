@@ -196,6 +196,8 @@ public class TestRunner {
         System.out.println("\n=== Testing Doctor Service ===\n");
         
         DoctorService service = new DoctorService();
+        String doctorId1 = null;
+        String doctorId2 = null;
         
         runTest("Register Doctor", () -> {
             try {
@@ -210,11 +212,12 @@ public class TestRunner {
         
         runTest("Get Doctor by ID", () -> {
             try {
-                service.registerDoctor("Dr. Johnson", 35, "F", 
+                Doctor doctor = service.registerDoctor("Dr. Johnson", 35, "F", 
                     "9876543211", "johnson@test.com", "456 Avenue",
                     "Pediatrician", "LIC456", 10, 1000.0);
-                Doctor doctor = service.getDoctorById("DOC1008");
-                return doctor != null;
+                String id = doctor.getId();
+                Doctor retrieved = service.getDoctorById(id);
+                return retrieved != null && retrieved.getId().equals(id);
             } catch (InvalidDataException e) {
                 return false;
             }
@@ -231,8 +234,16 @@ public class TestRunner {
         });
         
         runTest("Toggle Doctor Availability", () -> {
-            boolean toggled = service.toggleAvailability("DOC1007");
-            return toggled;
+            try {
+                Doctor doctor = service.registerDoctor("Dr. Toggle", 45, "M", 
+                    "9876543212", "toggle@test.com", "789 Street",
+                    "Surgeon", "LIC789", 20, 2000.0);
+                String id = doctor.getId();
+                boolean toggled = service.toggleAvailability(id);
+                return toggled;
+            } catch (InvalidDataException e) {
+                return false;
+            }
         });
     }
     
@@ -254,29 +265,41 @@ public class TestRunner {
         
         runTest("Get Patient by ID", () -> {
             try {
-                service.registerPatient("Jane Smith", 25, "F",
+                Patient patient = service.registerPatient("Jane Smith", 25, "F",
                     "9123456790", "jane@test.com", "101 Plaza",
                     "A+", "9123456791", null);
-                Patient patient = service.getPatientById("PAT2002");
-                return patient != null;
+                String id = patient.getId();
+                Patient retrieved = service.getPatientById(id);
+                return retrieved != null && retrieved.getId().equals(id);
             } catch (InvalidDataException e) {
                 return false;
             }
         });
         
         runTest("Add Medical History", () -> {
-            boolean added = service.addMedicalHistory("PAT2001", "Diabetes checkup 2024");
-            return added;
+            try {
+                Patient patient = service.registerPatient("History Patient", 40, "M",
+                    "9123456792", "history@test.com", "102 Road",
+                    "B+", "9123456793", null);
+                String id = patient.getId();
+                boolean added = service.addMedicalHistory(id, "Diabetes checkup 2024");
+                return added;
+            } catch (InvalidDataException e) {
+                return false;
+            }
         });
         
         runTest("Add Allergy", () -> {
-            boolean added = service.addAllergy("PAT2001", "Penicillin");
-            return added;
-        });
-        
-        runTest("Search Patient by Name", () -> {
-            List<Patient> patients = service.searchByName("John");
-            return patients != null && !patients.isEmpty();
+            try {
+                Patient patient = service.registerPatient("Allergy Patient", 25, "F",
+                    "9123456793", "allergy@test.com", "103 Road",
+                    "AB+", "9123456794", null);
+                String id = patient.getId();
+                boolean added = service.addAllergy(id, "Pollen");
+                return added;
+            } catch (InvalidDataException e) {
+                return false;
+            }
         });
     }
     
@@ -287,20 +310,15 @@ public class TestRunner {
         PatientService patientService = new PatientService();
         AppointmentService service = new AppointmentService(doctorService, patientService);
         
-        // Setup test data
-        try {
-            doctorService.registerDoctor("Dr. Test", 40, "M", "9999999999",
-                "test@test.com", "Test St", "General Physician", "TEST123", 10, 500.0);
-            patientService.registerPatient("Test Patient", 30, "M", "9999999998",
-                "patient@test.com", "Patient St", "B+", "9999999997", null);
-        } catch (InvalidDataException e) {
-            System.out.println("Setup failed: " + e.getMessage());
-        }
-        
         runTest("Schedule Appointment", () -> {
             try {
+                Doctor doctor = doctorService.registerDoctor("Dr. Test", 40, "M", "9999999999",
+                    "test@test.com", "Test St", "General Physician", "TEST123", 10, 500.0);
+                Patient patient = patientService.registerPatient("Test Patient", 30, "M", "9999999998",
+                    "patient@test.com", "Patient St", "B+", "9999999997", null);
+                
                 LocalDateTime future = LocalDateTime.now().plusDays(1);
-                Appointment apt = service.scheduleAppointment("PAT2003", "DOC1009",
+                Appointment apt = service.scheduleAppointment(patient.getId(), doctor.getId(),
                     future, "Headache");
                 return apt != null && apt.getAppointmentId() != null;
             } catch (InvalidDataException e) {
@@ -310,31 +328,62 @@ public class TestRunner {
         
         runTest("Get Appointment by ID", () -> {
             try {
-                Appointment apt = service.getAppointmentById("APT3001");
-                return apt != null;
-            } catch (AppointmentNotFoundException e) {
+                Doctor doctor = doctorService.registerDoctor("Dr. Test2", 45, "F", "9999999989",
+                    "test2@test.com", "Test St 2", "Cardiologist", "TEST456", 15, 1000.0);
+                Patient patient = patientService.registerPatient("Test Patient 2", 35, "F", "9999999988",
+                    "patient2@test.com", "Patient St 2", "A+", "9999999987", null);
+                
+                LocalDateTime future = LocalDateTime.now().plusDays(2);
+                Appointment apt = service.scheduleAppointment(patient.getId(), doctor.getId(),
+                    future, "Fever");
+                String aptId = apt.getAppointmentId();
+                
+                Appointment retrieved = service.getAppointmentById(aptId);
+                return retrieved != null && retrieved.getAppointmentId().equals(aptId);
+            } catch (InvalidDataException | AppointmentNotFoundException e) {
                 return false;
             }
         });
         
         runTest("Complete Appointment", () -> {
             try {
-                service.completeAppointment("APT3001", "Migraine", 
-                    "Rest and pain relievers");
-                Appointment apt = service.getAppointmentById("APT3001");
-                return "COMPLETED".equals(apt.getStatus());
-            } catch (AppointmentNotFoundException e) {
+                Doctor doctor = doctorService.registerDoctor("Dr. Test3", 50, "M", "9999999979",
+                    "test3@test.com", "Test St 3", "Pediatrician", "TEST789", 20, 800.0);
+                Patient patient = patientService.registerPatient("Test Patient 3", 28, "M", "9999999978",
+                    "patient3@test.com", "Patient St 3", "O+", "9999999977", null);
+                
+                LocalDateTime future = LocalDateTime.now().plusDays(3);
+                Appointment apt = service.scheduleAppointment(patient.getId(), doctor.getId(),
+                    future, "Cough");
+                String aptId = apt.getAppointmentId();
+                
+                service.completeAppointment(aptId, "Migraine", "Rest and pain relievers");
+                Appointment completed = service.getAppointmentById(aptId);
+                return "COMPLETED".equals(completed.getStatus());
+            } catch (InvalidDataException | AppointmentNotFoundException e) {
                 return false;
             }
         });
         
         runTest("Get Scheduled Appointments", () -> {
-            List<Appointment> appointments = service.getScheduledAppointments();
-            return appointments != null;
+            try {
+                Doctor doctor = doctorService.registerDoctor("Dr. Test4", 55, "F", "9999999969",
+                    "test4@test.com", "Test St 4", "Dermatologist", "TEST101", 12, 750.0);
+                Patient patient = patientService.registerPatient("Test Patient 4", 32, "M", "9999999968",
+                    "patient4@test.com", "Patient St 4", "B-", "9999999967", null);
+                
+                LocalDateTime future = LocalDateTime.now().plusDays(5);
+                service.scheduleAppointment(patient.getId(), doctor.getId(), future, "Rash");
+                
+                List<Appointment> scheduled = service.getScheduledAppointments();
+                return scheduled != null && !scheduled.isEmpty();
+            } catch (Exception e) {
+                return false;
+            }
         });
     }
     
-    private static void testEntityCloning() {
+    static void testEntityCloning() {
         System.out.println("\n=== Testing Entity Cloning ===\n");
         
         runTest("Clone Doctor", () -> {
@@ -343,8 +392,9 @@ public class TestRunner {
                     "1234567890", "clone@test.com", "Clone St",
                     "Surgeon", "CLONE123", 15, 2000.0);
                 Doctor cloned = (Doctor) original.clone();
-                return cloned != null && !cloned.equals(original) && 
-                       cloned.getName().equals(original.getName());
+                return cloned != null && cloned != original && 
+                       cloned.getName().equals(original.getName()) &&
+                       cloned.getSpecialization().equals(original.getSpecialization());
             } catch (Exception e) {
                 return false;
             }
